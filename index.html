@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vehicle Wash</title>
+  <link rel="icon" href="https://iili.io/UtnuRtTm.png" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #eee;
+      overflow: hidden; /* Mencegah scroll ganda */
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+
+    .iframe-container {
+      position: relative;
+      width: 100%;
+      height: 100dvh; /* Menggunakan dvh agar pas di mobile browser */
+      overflow: hidden;
+    }
+
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+
+    .offline-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background-color: #eee;
+      z-index: 9999;
+      text-align: center;
+    }
+
+    .offline-overlay.show {
+      display: flex;
+    }
+
+    .offline-card {
+      max-width: 360px;
+      width: 100%;
+      background: #fff;
+      border-radius: 14px;
+      padding: 28px 24px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    }
+
+    .offline-title {
+      margin: 0 0 8px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #1f2937;
+    }
+
+    .offline-desc {
+      margin: 0 0 20px;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      color: #4b5563;
+    }
+
+    .retry-btn {
+      appearance: none;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #fff;
+      background-color: #2563eb;
+      cursor: pointer;
+    }
+
+    .retry-btn:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body>
+  <div class="iframe-container">
+    <iframe
+      id="app"
+      src="https://script.google.com/macros/s/AKfycby3_YrmWuXd-8dHR3pLsEKQlgzDc3fJFKke302rO5pTDUOLZk0OsxpY-zW9l2NHuBFs/exec"
+	  scrolling="yes"
+      allowfullscreen="true"
+      webkitallowfullscreen="true"
+      mozallowfullscreen="true"
+      allow="fullscreen; camera; microphone; display-capture; geolocation;"
+    ></iframe>
+  </div>
+
+  <div id="offlineOverlay" class="offline-overlay" role="alert" aria-live="assertive">
+    <div class="offline-card">
+      <h1 class="offline-title">Anda berada di mode Offline</h1>
+      <p class="offline-desc">
+        Koneksi internet tidak terdeteksi. Periksa jaringan Anda lalu tekan tombol di bawah untuk memuat ulang aplikasi.
+      </p>
+      <button id="retryBtn" class="retry-btn" type="button">Coba Lagi</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const APP_URL = "https://script.google.com/macros/s/AKfycby3_YrmWuXd-8dHR3pLsEKQlgzDc3fJFKke302rO5pTDUOLZk0OsxpY-zW9l2NHuBFs/exec";
+      const iframe = document.getElementById("app");
+      const overlay = document.getElementById("offlineOverlay");
+      const retryBtn = document.getElementById("retryBtn");
+
+      let isOffline = false;
+      let hasLoadedOnce = false;
+
+      function setOfflineState(offline) {
+        isOffline = offline;
+        overlay.classList.toggle("show", offline);
+      }
+
+      async function checkConnection(timeoutMs = 5000) {
+        if (!navigator.onLine) {
+          setOfflineState(true);
+          return false;
+        }
+
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+        try {
+          // Cache-buster untuk memastikan pengecekan tidak dibalas cache lokal
+          const probeUrl = `${APP_URL}${APP_URL.includes("?") ? "&" : "?"}_ping=${Date.now()}`;
+          await fetch(probeUrl, {
+            method: "GET",
+            mode: "no-cors",
+            cache: "no-store",
+            signal: controller.signal
+          });
+          setOfflineState(false);
+          return true;
+        } catch (err) {
+          setOfflineState(true);
+          return false;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      iframe.addEventListener("load", () => {
+        hasLoadedOnce = true;
+        if (navigator.onLine) {
+          setOfflineState(false);
+        }
+      });
+
+      window.addEventListener("offline", () => {
+        setOfflineState(true);
+      });
+
+      window.addEventListener("online", async () => {
+        const ok = await checkConnection();
+        if (ok && (!hasLoadedOnce || iframe.src === "about:blank")) {
+          iframe.src = APP_URL;
+        } else if (ok) {
+          iframe.contentWindow?.location?.reload?.();
+        }
+      });
+
+      retryBtn.addEventListener("click", async () => {
+        retryBtn.disabled = true;
+        retryBtn.textContent = "Memeriksa...";
+        const ok = await checkConnection();
+        if (ok) {
+          iframe.src = APP_URL;
+        }
+        retryBtn.disabled = false;
+        retryBtn.textContent = "Coba Lagi";
+      });
+
+      // Cek awal saat halaman dibuka
+      checkConnection();
+
+      // Cek berkala tiap 15 detik
+      setInterval(() => {
+        checkConnection();
+      }, 15000);
+    })();
+  </script>
+</body>
+</html>
